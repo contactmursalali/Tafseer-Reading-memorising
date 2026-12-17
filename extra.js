@@ -537,29 +537,66 @@ if(H.D)hook();
   };
   const openRecitation=()=>{const d=recEnsure();d.showModal();recPrepare($('#recSource')?.value||'page')};
   const tafsirSlugs = [
-    ['ur-maarif-ul-quran', "Ma'ariful Quran — Urdu"],
-    ['en-tafsir-maarif-ul-quran', "Maarif-ul-Quran — English"],
-    ['ur-tafseer-ibn-e-kaseer', 'Tafsir Ibn Kathir — Urdu'],
-    ['en-tafisr-ibn-kathir', 'Tafsir Ibn Kathir — English'],
-    ['en-muhammad-asad', 'The Message of the Quran — English'],
-    ['urd-aminahsaniislahi', 'Tadabbur-e-Quran — Urdu']
+    ['ur-maarif-ul-quran', "Ma'ariful Quran — Urdu", 'spa5k'],
+    ['en-tafsir-maarif-ul-quran', "Ma'ariful Quran — English", 'spa5k'],
+    ['ur-tafseer-ibn-e-kaseer', 'Tafsir Ibn Kathir — Urdu', 'spa5k'],
+    ['en-tafisr-ibn-kathir', 'Tafsir Ibn Kathir — English', 'spa5k'],
+    ['en-muhammad-asad', 'The Message of the Quran — English', 'spa5k'],
+    ['urd-aminahsaniislahi', 'Tadabbur-e-Quran — Urdu', 'spa5k'],
+    ['external-al-mizan', 'Al-Mizan — external source (availability varies)', 'external'],
+    ['external-khazain-ul-irfan', "Khaza'in al-Irfan — external source (availability varies)", 'external'],
+    ['external-tafsir-namuna', 'Tafsir-e-Namuna — external source (availability varies)', 'external']
   ];
   const ensureTafsirDialog=()=>{
     let d=$('#tafsirDlg'); if(d)return d;
     d=document.createElement('dialog');d.id='tafsirDlg';
     d.innerHTML=`<h2>Quran Tafsir</h2><p>Choose a Surah, Ayah, commentary and language. Commentary loads from the selected public data source when available.</p><div class="row"><label>Surah <input id="tfSurah" type="number" min="1" max="114" value="1" style="width:85px"></label><label>Ayah <input id="tfAyah" type="number" min="1" max="286" value="1" style="width:85px"></label></div><div class="row"><label style="flex:1">Commentary <select id="tfEdition" style="width:100%"></select></label></div><p id="tfStatus" role="status"></p><article id="tfText" style="white-space:pre-wrap;line-height:1.8;max-height:45vh;overflow:auto"></article><div class="row"><button id="tfLoad">Load Tafsir</button><button id="tfClose">Close</button></div>`;
-    document.body.appendChild(d);const sel=$('#tfEdition');tafsirSlugs.forEach(([slug,label])=>{const o=document.createElement('option');o.value=slug;o.textContent=label;sel.appendChild(o)});
+    document.body.appendChild(d);const sel=$('#tfEdition');tafsirSlugs.forEach(([slug,label,provider])=>{const o=document.createElement('option');o.value=slug;o.textContent=label;o.dataset.provider=provider;sel.appendChild(o)});
     $('#tfClose').onclick=()=>d.close();$('#tfLoad').onclick=loadTafsir;return d;
   };
   const loadTafsir=async()=>{
     const surah=Number($('#tfSurah').value),ayah=Number($('#tfAyah').value),edition=$('#tfEdition').value;
-    if(!Number.isInteger(surah)||surah<1||surah>114||!Number.isInteger(ayah)||ayah<1||ayah>286){$('#tfStatus').textContent='Enter a valid Surah (1–114) and Ayah number.';return;}
-    $('#tfStatus').textContent='Loading commentary…';$('#tfText').textContent='';
-    const urls=[`https://cdn.jsdelivr.net/gh/spa5k/tafsir_api@main/tafsir/editions/${edition}/${surah}/${ayah}.json`,`https://raw.githubusercontent.com/spa5k/tafsir_api/main/tafsir/editions/${edition}/${surah}/${ayah}.json`];
-    for(const url of urls){try{const res=await fetch(url);if(!res.ok)continue;const data=await res.json();const textValue=(v)=>typeof v==='string'?v:(v&&typeof v==='object'?Object.values(v).find(x=>typeof x==='string'&&x.trim()):'');let found=textValue(data.text)||textValue(data.tafsir)||textValue(data.translation)||textValue(data.data?.text)||textValue(data.data?.tafsir)||textValue(data.data);if(!found&&Array.isArray(data))found=textValue(data[0]?.text)||textValue(data[0]?.tafsir);if(found){$('#tfText').textContent=found;$('#tfStatus').textContent=`Surah ${surah}, Ayah ${ayah} · ${$('#tfEdition').selectedOptions[0].textContent}`;return;}}
-      catch(e){}
+    if(!Number.isInteger(surah)||surah<1||surah>114||!Number.isInteger(ayah)||ayah<1||ayah>286){
+      $('#tfStatus').textContent='Enter a valid Surah (1–114) and Ayah number.';return;
     }
-    $('#tfStatus').textContent='This edition/endpoint did not return a readable Ayah record. Check the edition slug or try another commentary. The app has not substituted unverified text.';
+    const selected=$('#tfEdition').selectedOptions[0];
+    if(selected?.dataset.provider==='external'){
+      $('#tfStatus').textContent='This commentary is listed for future integration, but its endpoint/schema has not been verified. Choose one of the six verified-format spa5k editions for now.';
+      $('#tfText').textContent='';return;
+    }
+    $('#tfStatus').textContent='Loading commentary…';$('#tfText').textContent='';
+    const urls=[
+      `https://cdn.jsdelivr.net/gh/spa5k/tafsir_api@main/tafsir/editions/${edition}/${surah}/${ayah}.json`,
+      `https://raw.githubusercontent.com/spa5k/tafsir_api/main/tafsir/editions/${edition}/${surah}/${ayah}.json`,
+      `https://rawcdn.githack.com/spa5k/tafsir_api/main/tafsir/editions/${edition}/${surah}/${ayah}.json`
+    ];
+    const findText=(obj,depth=0)=>{
+      if(depth>5||obj==null)return '';
+      if(typeof obj==='string'&&obj.trim())return obj.trim();
+      if(Array.isArray(obj)){for(const x of obj){const t=findText(x,depth+1);if(t)return t;}return '';}
+      if(typeof obj==='object'){
+        for(const key of ['text','tafsir','translation','content','description','body','text_uthmani','text_imlaei','data','ayah','result']){
+          if(key in obj){const t=findText(obj[key],depth+1);if(t)return t;}
+        }
+      }
+      return '';
+    };
+    let lastError='';
+    for(const url of urls){
+      try{
+        const res=await fetch(url,{cache:'no-store'});
+        if(!res.ok){lastError=`HTTP ${res.status}`;continue;}
+        const data=await res.json();
+        const found=findText(data);
+        if(found){
+          $('#tfText').textContent=found;
+          $('#tfStatus').textContent=`Surah ${surah}, Ayah ${ayah} · ${selected.textContent}`;
+          return;
+        }
+        lastError='The server returned JSON, but no commentary text field was found.';
+      }catch(e){lastError='Network/CORS request failed. Check the internet connection or CDN availability.';}
+    }
+    $('#tfStatus').textContent=`Could not load this commentary (${lastError||'no usable response'}). Try another edition or reload later. No text has been fabricated.`;
   };
   const addToolbarButtons=()=>{const bar=document.querySelector('.ctl');if(!bar)return;let tools=$('#toolsBtn');let menu=$('#toolsMenu');if(!tools){tools=document.createElement('button');tools.id='toolsBtn';tools.textContent='Tools';tools.setAttribute('aria-expanded','false');bar.appendChild(tools);menu=document.createElement('div');menu.id='toolsMenu';menu.className='tools-menu';document.body.appendChild(menu);tools.onclick=e=>{e.stopPropagation();const on=menu.classList.toggle('on');tools.setAttribute('aria-expanded',String(on))};document.addEventListener('click',e=>{if(!e.target.closest('#toolsMenu,#toolsBtn')){menu.classList.remove('on');tools.setAttribute('aria-expanded','false')}})}
     const add=(id,label,fn)=>{if($('#'+id))return;const b=document.createElement('button');b.id=id;b.textContent=label;b.onclick=()=>{menu.classList.remove('on');tools.setAttribute('aria-expanded','false');fn()};menu.appendChild(b)};

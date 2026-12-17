@@ -12,8 +12,13 @@ Upload the contents of this folder to your GitHub repository and enable GitHub P
 
 ## Tafsir
 
-The Tools menu includes an initial Ayah-by-Ayah Tafsir lookup for selected Urdu and English editions. It requests public JSON records from the spa5k/tafsir_api repository at runtime. It does not bundle the complete Tafsir corpora locally; internet access is required. Edition identifiers and returned JSON formats may change, so verify each edition before relying on it. Missing records are reported rather than replaced with invented commentary.
+The Tools menu includes an Ayah-by-Ayah Tafsir lookup for selected editions from spa5k/tafsir_api. It requests public JSON records at runtime and needs an internet connection. The endpoint path follows the repository README (`/tafsir/editions/{edition}/{surah}/{ayah}.json`). Some additional external sources are marked as not yet integrated until their endpoint and data format can be verified. The complete Tafsir corpora are not bundled locally. Missing records are reported rather than replaced with invented commentary.
 
 ## Data and attribution
 
 Existing Quran/Mushaf, font, meanings, mutashabihat, rub and ruku data are retained from the supplied project. Review each source's license and attribution requirements before public distribution. The Darussalam screenshot is a visual reference; the current page text/layout data has not been converted into a verified facsimile of that specific printed edition.
+
+
+## Font file note
+
+The app uses `fonts/DigitalKhattIndoPak.otf` as its actual Indo-Pak font. The separately supplied `indopak-nastaleeq.db` is a SQLite word-location database (not a font file); it contains word records keyed by Surah/Ayah/word and is not substituted for the OTF font.
